@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FoodLab Analyser</title>
+<style>
+:root{--bg:#0f1419;--card:#182029;--card2:#1f2933;--line:#2b3744;--text:#e6edf3;--mute:#8b98a5;
+--acc:#f59e0b;--acc2:#fb923c;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--blue:#38bdf8}
+@media (prefers-color-scheme:light){:root{--bg:#f3f5f8;--card:#fff;--card2:#f6f8fa;--line:#e3e8ee;--text:#1b2430;--mute:#64748b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;padding:18px 16px 54px}
+header h1{margin:0;font-size:1.35em;letter-spacing:.3px}
+header p{margin:2px 0 0;opacity:.9;font-size:.9em}
+main{max-width:980px;margin:-40px auto 0;padding:0 16px 40px}
+nav{display:flex;gap:6px;background:var(--card);border-radius:12px;padding:6px;box-shadow:0 4px 18px #0003;overflow-x:auto}
+nav button{flex:1;border:0;background:none;color:var(--mute);padding:10px 12px;border-radius:8px;font-weight:600;white-space:nowrap}
+nav button.on{background:var(--acc);color:#fff}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+.card h2{margin:0 0 4px;font-size:1.05em}
+.sub{color:var(--mute);font-size:.88em;margin:0 0 12px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.tile{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile .k{color:var(--mute);font-size:.8em;text-transform:uppercase;letter-spacing:.5px}
+.tile .v{font-size:1.5em;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .u{font-size:.55em;color:var(--mute);font-weight:500;margin-left:3px}
+.tile .x{color:var(--mute);font-size:.8em}
+.swatch{width:100%;height:10px;border-radius:5px;margin-top:6px;border:1px solid var(--line)}
+button.b{border:0;border-radius:9px;padding:11px 16px;font:600 .95em system-ui,sans-serif;cursor:pointer;
+background:var(--acc);color:#fff;transition:transform .08s,opacity .2s}
+button.b:active{transform:scale(.97)}
+button.b.g{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+button.b.r{background:var(--bad)}
+button:disabled{opacity:.45;cursor:wait}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:.95em;min-width:0}
+.modes{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.mode{background:var(--card2);border:2px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+.mode.on{border-color:var(--acc)}
+.mode b{display:block;font-size:1.05em}
+.mode span{color:var(--mute);font-size:.85em}
+.verdict{font-size:1.3em;font-weight:800;padding:12px 14px;border-radius:10px;background:var(--card2);border-left:6px solid var(--mute)}
+.verdict.ok{border-color:var(--ok)}.verdict.warn{border-color:var(--warn)}.verdict.bad{border-color:var(--bad)}
+.score{display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;margin:8px 0}
+.bar{height:12px;background:var(--card2);border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:6px;transition:width .6s}
+.score.main .bar i{background:linear-gradient(90deg,#16a34a,#22c55e)}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:12px}
+.kv div{background:var(--card2);border-radius:8px;padding:8px 10px;font-size:.9em}
+.kv small{display:block;color:var(--mute);font-size:.78em}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--bad)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}
+.hw{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.hw div{background:var(--card2);border-radius:8px;padding:10px 12px;font-size:.92em}
+.hw small{color:var(--mute)}
+.lcd{background:#1d4ed8;color:#dbeafe;font:15px/1.35 ui-monospace,Consolas,monospace;padding:10px 12px;border-radius:8px;
+white-space:pre;overflow-x:auto;box-shadow:inset 0 0 12px #0006;max-width:100%}
+.steps{margin:0;padding-left:20px;color:var(--mute);font-size:.9em}
+.steps li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(120px);background:#111827;color:#fff;
+padding:12px 18px;border-radius:10px;box-shadow:0 6px 24px #0006;transition:transform .3s;max-width:92vw;z-index:9}
+#toast.on{transform:translateX(-50%) translateY(0)}
+#busy{display:none;position:fixed;inset:0;background:#0008;z-index:8;align-items:center;justify-content:center;flex-direction:column;color:#fff}
+#busy.on{display:flex}
+.spin{width:54px;height:54px;border:5px solid #fff3;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+#busyT{margin-top:14px;font-weight:600}#busyC{opacity:.8;font-size:.9em}
+.status{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:.85em}
+.status span{background:#fff3;padding:3px 10px;border-radius:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>FoodLab Quality Analyser</h1>
+  <p>Solid food &middot; Liquid food &middot; Oil usability</p>
+  <div class="status"><span id="stUp">offline</span><span id="stCl"></span><span id="stBl"></span></div>
+</header>
+
+<main>
+<nav>
+  <button data-t="live" class="on">Live</button>
+  <button data-t="test">Test</button>
+  <button data-t="cal">Calibrate</button>
+  <button data-t="hw">Hardware</button>
+</nav>
+
+<!-- LIVE -->
+<section id="live" class="on">
+  <div class="card">
+    <h2>Live sensors</h2>
+    <p class="sub">Updates every 2 s. Gas sensors need 3&ndash;5 min warm-up after power on.</p>
+    <div class="grid" id="tiles"></div>
+  </div>
+  <div class="card">
+    <h2>Last report</h2>
+    <div id="repMini" class="sub">No test yet. Open the Test tab.</div>
+  </div>
+</section>
+
+<!-- TEST -->
+<section id="test">
+  <div class="card">
+    <h2>Step 1 &middot; Blank</h2>
+    <p class="sub">Empty chamber, clean empty cuvette under the colour sensor. Fan purges for 10 s, then stores clean-air and light reference.</p>
+    <div class="row"><button class="b" onclick="run('/blank','Blank: purging chamber',13)">Run blank</button>
+    <span class="sub" id="blankInfo" style="margin:0"></span></div>
+  </div>
+  <div class="card">
+    <h2>Step 2 &middot; Choose sample type</h2>
+    <div class="modes">
+      <div class="mode on" data-m="solid"><b>Solid food</b><span>Blend 10 g with 100 ml distilled water. pH + TDS probes in the slurry.</span></div>
+      <div class="mode" data-m="liquid"><b>Liquid food</b><span>Milk, juice, soup, water. Probes straight in the liquid.</span></div>
+      <div class="mode" data-m="oil"><b>Oil usability</b><span>Oil in cuvette, TDS + temp probe in oil. <b style="display:inline;color:var(--bad)">Keep pH probe out.</b></span></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="b" id="runBtn" onclick="runTest()">Run test (25 s)</button></div>
+  </div>
+  <div class="card">
+    <h2>Report</h2>
+    <div id="report" class="sub">No test yet.</div>
+  </div>
+</section>
+
+<!-- CALIBRATE -->
+<section id="cal">
+  <div class="card">
+    <h2>pH probe &middot; 2-point</h2>
+    <p class="sub">Rinse probe with distilled water, dip in buffer, wait 1 minute until the voltage stops moving, then press.</p>
+    <div class="grid" style="margin-bottom:12px">
+      <div class="tile"><div class="k">Probe now</div><div class="v" id="cPhV">-<span class="u">V</span></div><div class="x" id="cPh">pH -</div></div>
+      <div class="tile"><div class="k">pH 7 point</div><div class="v" id="cPh7">-<span class="u">V</span></div></div>
+      <div class="tile"><div class="k">pH 4 point</div><div class="v" id="cPh4">-<span class="u">V</span></div></div>
+      <div class="tile"><div class="k">Slope</div><div class="v" id="cSl">-<span class="u">mV/pH</span></div><div class="x">ideal 59</div></div>
+    </div>
+    <div class="row"><button class="b" onclick="run('/cal?p=7','Saving pH 7',2)">Set pH 7</button>
+    <button class="b" onclick="run('/cal?p=4','Saving pH 4',2)">Set pH 4</button></div>
+  </div>
+  <div class="card">
+    <h2>TDS probe</h2>
+    <p class="sub">Dip probe in a standard solution (e.g. 342 ppm NaCl or 1413 &micro;S = ~707 ppm), enter its value, press calibrate.</p>
+    <div class="grid" style="margin-bottom:12px">
+      <div class="tile"><div class="k">TDS now</div><div class="v" id="cTds">-<span class="u">ppm</span></div><div class="x" id="cTdsV"></div></div>
+      <div class="tile"><div class="k">Factor</div><div class="v" id="cK">-</div></div>
+    </div>
+    <div class="row"><input id="tdsStd" type="number" value="342" style="width:120px"> <span class="sub" style="margin:0">ppm</span>
+    <button class="b" onclick="run('/caltds?ppm='+tdsStd.value,'Calibrating TDS',2)">Calibrate TDS</button></div>
+  </div>
+  <div class="card">
+    <h2>Gas &amp; colour reference</h2>
+    <p class="sub">Set by the blank. Re-run the blank whenever the room air or cuvette changes.</p>
+    <div class="grid" style="margin-bottom:12px">
+      <div class="tile"><div class="k">MQ-4 base</div><div class="v" id="cB4">-<span class="u">mV</span></div></div>
+      <div class="tile"><div class="k">MQ-135 base</div><div class="v" id="cB135">-<span class="u">mV</span></div></div>
+      <div class="tile"><div class="k">Light base</div><div class="v" id="cBc">-</div></div>
+    </div>
+    <div class="row"><button class="b" onclick="run('/blank','Blank: purging chamber',13)">Run blank</button>
+    <button class="b r" onclick="confirm('Reset all calibration to defaults?')&&run('/reset','Resetting',1)">Reset all calibration</button></div>
+  </div>
+</section>
+
+<!-- HARDWARE -->
+<section id="hw">
+  <div class="card">
+    <h2>Device check</h2>
+    <div class="hw" id="hwList"></div>
+  </div>
+  <div class="card">
+    <h2>I2C bus</h2>
+    <p class="sub">Expected: LCD 0x27 or 0x3F, TCS34725 0x29.</p>
+    <div class="row"><b id="i2c">-</b> <button class="b g" onclick="run('/i2c','Scanning I2C',1)">Rescan</button></div>
+  </div>
+  <div class="card">
+    <h2>Outputs</h2>
+    <div class="row">
+      <button class="b g" onclick="run('/fan?on=1','',0)">Fan ON</button>
+      <button class="b g" onclick="run('/fan?on=0','',0)">Fan OFF</button>
+      <button class="b g" onclick="run('/led?on=1','',0)">Colour LED ON</button>
+      <button class="b g" onclick="run('/led?on=0','',0)">Colour LED OFF</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>LCD</h2>
+    <div class="lcd" id="lcdView"></div>
+    <div class="row" style="margin-top:10px"><input id="lcdT" maxlength="20" placeholder="Text for row 4" style="flex:1">
+    <button class="b g" onclick="run('/lcd?t='+encodeURIComponent(lcdT.value),'',0)">Send</button></div>
+  </div>
+</section>
+</main>
+
+<div id="busy"><div class="spin"></div><div id="busyT"></div><div id="busyC"></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let mode = 'solid', D = null;
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button,section').forEach(e => e.classList.remove('on'));
+  b.classList.add('on'); $(b.dataset.t).classList.add('on');
+});
+document.querySelectorAll('.mode').forEach(m => m.onclick = () => {
+  document.querySelectorAll('.mode').forEach(e => e.classList.remove('on'));
+  m.classList.add('on'); mode = m.dataset.m;
+});
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on');
+  clearTimeout(e.t); e.t = setTimeout(() => e.classList.remove('on'), 4000); }
+
+async function run(url, label, secs) {
+  let timer;
+  if (secs) {
+    $('busy').classList.add('on'); $('busyT').textContent = label;
+    let left = secs; $('busyC').textContent = left + ' s';
+    timer = setInterval(() => { left = Math.max(0, left - 1); $('busyC').textContent = left ? left + ' s' : 'finishing...'; }, 1000);
+  }
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try { toast(await (await fetch(url)).text()); } catch (e) { toast('Error: ' + e); }
+  clearInterval(timer); $('busy').classList.remove('on');
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+  load();
+}
+function runTest() {
+  const names = { solid: 'Solid food test', liquid: 'Liquid food test', oil: 'Oil usability test' };
+  run('/test?type=' + mode, names[mode] + ': headspace + reading', 30);
+}
+
+const f = (x, d = 0) => (x == null || isNaN(x)) ? '-' : Number(x).toFixed(d);
+const tile = (k, v, u, x = '', extra = '') =>
+  `<div class="tile"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="x">${x}</div>${extra}</div>`;
+const dot = s => `<span class="dot ${s}"></span>`;
+const vClass = v => /^(PASS|GOOD)/.test(v) ? 'ok' : /^(CHECK|LIMIT)/.test(v) ? 'warn' : 'bad';
+
+function colourCss(l) {
+  const m = Math.max(l.r, l.g, l.b, 1);
+  return `rgb(${l.r / m * 255 | 0},${l.g / m * 255 | 0},${l.b / m * 255 | 0})`;
+}
+
+function reportHtml(r, full) {
+  let h = `<div class="verdict ${vClass(r.verdict)}">${r.verdict}</div><div style="margin-top:10px">`;
+  h += r.s.map(([n, x], i) => `<div class="score ${i == r.s.length - 1 ? 'main' : ''}"><span>${n}</span>
+    <div class="bar"><i style="width:${x * 10}%"></i></div><b>${f(x, 1)}</b></div>`).join('');
+  h += '</div>';
+  if (!full) return h;
+  h += '<div class="kv">' +
+    `<div><small>Type</small>${r.type}</div>` +
+    (r.oil ? `<div><small>Light lost</small>${f(r.dark * 100)} %</div>` : `<div><small>pH</small>${f(r.ph, 2)}</div>`) +
+    `<div><small>TDS</small>${f(r.tds)} ppm</div>` +
+    `<div><small>MQ-4 vs clean air</small>${f(r.g4, 2)} x</div>` +
+    `<div><small>MQ-135 vs clean air</small>${f(r.g135, 2)} x</div>` +
+    `<div><small>Sample temp</small>${f(r.t, 1)} &deg;C</div>` +
+    `<div><small>Chamber</small>${r.at > -99 ? f(r.at, 1) + ' &deg;C' : '-'}, ${r.hum >= 0 ? f(r.hum) + ' %RH' : '-'}</div>` +
+    '</div><p class="sub" style="margin-top:12px">Scores are heuristics from low-cost sensors. Confirm with lab methods before acting on food safety.</p>';
+  return h;
+}
+
+async function load() {
+  try { D = await (await fetch('/data')).json(); } catch (e) { $('stUp').textContent = 'offline'; return; }
+  const l = D.live, c = D.cal, hw = D.hw;
+  const up = D.up, hh = up / 3600 | 0, mm = (up / 60 | 0) % 60;
+  $('stUp').textContent = `up ${hh}h ${mm}m`;
+  $('stCl').textContent = `${D.clients} connected`;
+  $('stBl').textContent = c.b4 > 0 ? 'blank stored' : 'blank needed';
+
+  const warm = up < 180 ? '<span style="color:var(--warn)">warming up</span>' : '';
+  $('tiles').innerHTML =
+    tile('MQ-4 methane', f(l.mq4), 'mV', c.b4 > 0 ? f(l.mq4 / c.b4, 2) + 'x clean air' : warm) +
+    tile('MQ-135 air quality', f(l.mq135), 'mV', c.b135 > 0 ? f(l.mq135 / c.b135, 2) + 'x clean air' : warm) +
+    tile('pH', f(l.ph, 2), '', f(l.phv, 3) + ' V') +
+    tile('TDS', f(l.tds), 'ppm', f(l.tdsv, 3) + ' V') +
+    tile('Liquid temp', f(l.wt, 1), '&deg;C', hw.ds18 ? 'DS18B20' : 'probe missing') +
+    tile('Air temp', l.at > -99 ? f(l.at, 1) : '-', '&deg;C', 'DHT11') +
+    tile('Humidity', l.hum >= 0 ? f(l.hum) : '-', '%RH', 'DHT11') +
+    tile('Colour', hw.tcs ? f(l.c) : '-', 'clear', hw.tcs ? `R${l.r} G${l.g} B${l.b}` : 'sensor missing',
+      hw.tcs ? `<div class="swatch" style="background:${colourCss(l)}"></div>` : '');
+
+  $('blankInfo').textContent = c.b4 > 0 ? `Stored: MQ-4 ${f(c.b4)} mV, MQ-135 ${f(c.b135)} mV, light ${f(c.bc)}` : 'Not done yet';
+  $('cPhV').innerHTML = f(l.phv, 3) + '<span class="u">V</span>';
+  $('cPh').textContent = 'pH ' + f(l.ph, 2);
+  $('cPh7').innerHTML = f(c.ph7, 3) + '<span class="u">V</span>';
+  $('cPh4').innerHTML = f(c.ph4, 3) + '<span class="u">V</span>';
+  $('cSl').innerHTML = f((c.ph4 - c.ph7) / 3 * 1000, 0) + '<span class="u">mV/pH</span>';
+  $('cTds').innerHTML = f(l.tds) + '<span class="u">ppm</span>';
+  $('cTdsV').textContent = f(l.tdsv, 3) + ' V';
+  $('cK').textContent = f(c.tdsK, 3);
+  $('cB4').innerHTML = f(c.b4) + '<span class="u">mV</span>';
+  $('cB135').innerHTML = f(c.b135) + '<span class="u">mV</span>';
+  $('cBc').textContent = f(c.bc);
+
+  const gas = v => v > 100 ? 'ok' : v > 20 ? 'warn' : '';
+  const probe = v => v > 0.05 && v < 4.5 ? 'ok' : 'warn';
+  $('hwList').innerHTML = [
+    [hw.lcd ? 'ok' : '', 'LCD 20x4', hw.lcd ? 'at ' + hw.lcdAddr : 'not found on I2C'],
+    [hw.tcs ? 'ok' : '', 'TCS34725 colour', hw.tcs ? 'at 0x29' : 'not found on I2C'],
+    [hw.ds18 ? 'ok' : '', 'DS18B20 temp', hw.ds18 ? hw.ds18 + ' on GPIO18' : 'not found on GPIO18'],
+    [hw.dht ? 'ok' : '', 'DHT11', hw.dht ? 'reading on GPIO4' : 'no data on GPIO4'],
+    [gas(l.mq4), 'MQ-4', f(l.mq4) + ' mV on GPIO34'],
+    [gas(l.mq135), 'MQ-135', f(l.mq135) + ' mV on GPIO33'],
+    [probe(l.phv), 'pH probe', f(l.phv, 3) + ' V on GPIO32'],
+    [l.tdsv > 0.01 ? 'ok' : 'warn', 'TDS probe', f(l.tdsv, 3) + ' V on GPIO35 (0 in air is normal)'],
+    [D.fan ? 'ok' : 'warn', 'Fan relay', D.fan ? 'ON' : 'OFF'],
+    [hw.fs ? 'ok' : '', 'LittleFS', hw.fs ? 'mounted' : 'not mounted'],
+  ].map(([s, n, t]) => `<div>${dot(s)}<b>${n}</b><br><small>${t}</small></div>`).join('');
+  $('i2c').textContent = hw.i2c;
+  $('lcdView').textContent = D.lcdText.join('\n');
+
+  if (D.rep) { $('report').innerHTML = reportHtml(D.rep, true); $('repMini').innerHTML = reportHtml(D.rep, false); }
+}
+load(); setInterval(load, 2000);
+</script>
+</body>
+</html>
