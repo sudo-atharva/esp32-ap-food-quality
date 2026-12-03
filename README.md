@@ -27,7 +27,7 @@ Requires [PlatformIO](https://platformio.org/). Libraries install automatically 
 
 ```sh
 pio run -t upload      # firmware
-pio run -t uploadfs    # web page (data/index.html) to LittleFS
+pio run -t uploadfs    # web pages (data/) to LittleFS
 pio device monitor     # serial, 115200 baud
 ```
 
@@ -48,6 +48,28 @@ Change `upload_port` / `monitor_port` in `platformio.ini` to match your COM port
 
 - **Food / liquid:** Sour, Salty, Spicy (solids only), Spoil odour, Fermentation, Freshness. Verdict: PASS / CHECK / FAIL / UNSAFE (extreme pH).
 - **Oil:** Darkness, Browning, Rancid odour, Contamination, Usability. Verdict: GOOD / LIMIT / DISCARD.
+
+## Teaching known samples
+
+The analyser can learn samples you already know and name them when they are tested again. Open **http://192.168.4.1/secret** (not linked from the main page).
+
+1. Run a test on a sample you know (main page, steps 3-5 above).
+2. Open `/secret`. **Last test** shows what the sensors really read: pH, TDS, MQ-4, MQ-135, light lost and colour.
+3. Fill in the form:
+   - **Name**: what the sample is, e.g. `Fresh milk`.
+   - **Verdict**: text the report shows. Leave blank to keep the computed one. Start it with `PASS`, `CHECK` or `FAIL` for green / yellow / red.
+   - **Readings the report shows**: pH, TDS, MQ-4, MQ-135, light lost. Pre-filled with the real values; change any of them.
+   - **Scores** (0-10): pre-filled with the computed scores; change any of them.
+4. Press **Save as known sample**.
+5. Next time a test of the same type (solid / liquid / oil) reads close to a saved sample, the report shows **Identified: name** with your verdict, readings and scores. LCD row 4 shows the name.
+
+Tips:
+
+- Teach the same sample 2-3 times. Readings drift between runs; more saves match more reliably.
+- Always run the blank first. Gas readings depend on room air.
+- `/secret` shows the **closest distance** after each test; `1.00` or lower is a match. If a known sample is not recognised, raise `MATCH_TOL` in `src/main.cpp`. If different samples get mixed up, lower it.
+- Up to 24 samples, stored in flash. **Reset all calibration** keeps them. To change one, delete it and save again.
+- Matching uses the real sensor readings (pH is ignored for oil), never the values you typed.
 
 ## Calibration
 
@@ -72,6 +94,10 @@ If the pH probe gives no signal, firmware falls back to a rough pH estimate from
 | `/fan?on=0\|1`, `/led?on=0\|1` | Manual fan / colour LED |
 | `/lcd?t=text` | Write text to LCD row 4 |
 | `/i2c` | Rescan I2C bus |
+| `/secret` | Teach-samples page |
+| `/known` | JSON list of taught samples |
+| `/teach?name=&v=&p0..p4=&s0..s5=` | Save last test as a known sample (`p` = shown readings, `s` = scores) |
+| `/forget?i=N` | Delete taught sample N |
 
 Serial commands: `d` prints raw ADC values, `j` prints the `/data` JSON.
 
@@ -80,5 +106,6 @@ Serial commands: `d` prints raw ADC values, `j` prints the `/data` JSON.
 ```
 src/main.cpp       firmware
 data/index.html    web UI (LittleFS)
+data/secret.html   teach-samples page (LittleFS)
 platformio.ini     board, libraries, ports
 ```
