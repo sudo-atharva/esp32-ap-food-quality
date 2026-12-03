@@ -109,10 +109,31 @@ struct Report {
   const char *type = "";
   const char *verdict = "";
   float ph, tds, g4, g135, dark, temp, air, hum;
+  float rs, gs;       // red and green share of colour
   int n = 0;
   const char *name[6];
   float score[6];
+  int match = -1;     // index into known[] when a taught sample matched
+  float dist = 99;    // distance to closest taught sample (1 = edge of match)
 } rep;
+
+// ---------------- Taught samples (secret page /secret) ----------------
+// A test's sensor fingerprint plus the name/verdict/scores you want shown
+// whenever a later test lands close to it. Saved in flash.
+#define MAX_KNOWN 24
+// Match radius knob: raise if a known sample is not recognised again,
+// lower if different samples get mixed up. Distance is shown on /secret.
+#define MATCH_TOL 1.0f
+struct Known {
+  char name[24];
+  char verdict[32];   // empty = keep the computed verdict
+  uint8_t mode, n;
+  float f[7];         // ph, tds, g4, g135, dark, red share, green share
+  float score[6];
+  float show[5];      // pH, TDS, MQ-4, MQ-135, light lost the report displays
+};
+Known known[MAX_KNOWN];
+int nKnown = 0;
 
 unsigned long lastRead = 0, lastDht = 0;
 
@@ -218,6 +239,54 @@ void readSensors() {
   readColour();
 }
 
+// ---------------- Taught sample matching ----------------
+void fingerprint(float *f) {
+  float v[7] = {rep.ph, rep.tds, rep.g4, rep.g135, rep.dark, rep.rs, rep.gs};
+  memcpy(f, v, sizeof(v));
+}
+
+// RMS of each feature's difference in units of its tolerance
+float distance(const float *a, const float *b, Mode m) {
+  static const float tol[7] = {0.4f, 0, 0.15f, 0.15f, 0.08f, 0.03f, 0.03f};
+  float d = 0;
+  int k = 0;
+  for (int i = 0; i < 7; i++) {
+    if (i == 0 && m == OIL) continue;   // pH probe is out of the oil
+    float t = i == 1 ? 20.0f + 0.15f * b[1] : tol[i];   // TDS: 20 ppm + 15 %
+    float x = (a[i] - b[i]) / t;
+    d += x * x;
+    k++;
+  }
+  return sqrtf(d / k);
+}
+
+void saveKnown() { prefs.putBytes("known", known, nKnown * sizeof(Known)); }
+
+void loadKnown() {
+  size_t len = prefs.isKey("known") ? prefs.getBytesLength("known") : 0;
+  if (len % sizeof(Known) || len > sizeof(known)) return;   // layout changed: ignore
+  nKnown = prefs.getBytes("known", known, len) / sizeof(Known);
+}
+
+// Nearest taught sample of the same type; override the report if close enough
+void applyMatch() {
+  float f[7];
+  fingerprint(f);
+  rep.match = -1;
+  rep.dist = 99;
+  int best = -1;
+  for (int i = 0; i < nKnown; i++) {
+    if (known[i].mode != rep.mode) continue;
+    float d = distance(f, known[i].f, rep.mode);
+    if (d < rep.dist) { rep.dist = d; best = i; }
+  }
+  if (best < 0 || rep.dist > MATCH_TOL) return;
+  Known &k = known[best];
+  rep.match = best;
+  if (k.verdict[0]) rep.verdict = k.verdict;
+  for (int i = 0; i < rep.n && i < k.n; i++) rep.score[i] = k.score[i];
+}
+
 // ---------------- Lab procedure ----------------
 void runBlank() {
   lcdLine(1, "Blank: purging...");
@@ -285,6 +354,21 @@ void scoreOil(float r, float g, float b) {
   else               rep.verdict = "DISCARD - degraded oil";
 }
 
+// Scores from rep's readings, then taught-sample override.
+// Scoring only uses colour shares, so rebuilding r/g/b from them is exact.
+void scoreReport() {
+  float r = rep.rs, g = rep.gs, b = (r + g > 0) ? 1.0f - r - g : 0;
+  rep.n = 0;
+  if (rep.mode == OIL) {
+    rep.type = "Oil";
+    scoreOil(r, g, b);
+  } else {
+    rep.type = rep.mode == SOLID ? "Solid (1:10 slurry)" : "Liquid";
+    scoreFood(rep.mode == SOLID ? 10.0f : 1.0f, r, g, b);
+  }
+  applyMatch();
+}
+
 void runSample(Mode mode) {
   lcdLine(1, "Sample: headspace..");
   setFan(false);
@@ -298,20 +382,16 @@ void runSample(Mode mode) {
     r += colR; g += colG; b += colB; c += colC;
   }
   rep.mode = mode;
-  rep.n = 0;
   rep.ph   = ph / TEST_READS;
   rep.tds  = tds / TEST_READS;
   rep.g4   = mq4Base > 0 ? (g4 / TEST_READS) / mq4Base : 1.0f;
   rep.g135 = mq135Base > 0 ? (g135 / TEST_READS) / mq135Base : 1.0f;
   rep.dark = colBase > 0 ? 1.0f - (c / TEST_READS) / colBase : 0;
   rep.temp = waterTemp; rep.air = airTemp; rep.hum = humidity;
-  if (mode == OIL) {
-    rep.type = "Oil";
-    scoreOil(r, g, b);
-  } else {
-    rep.type = mode == SOLID ? "Solid (1:10 slurry)" : "Liquid";
-    scoreFood(mode == SOLID ? 10.0f : 1.0f, r, g, b);
-  }
+  float sum = r + g + b;
+  rep.rs = sum > 0 ? r / sum : 0;
+  rep.gs = sum > 0 ? g / sum : 0;
+  scoreReport();
   rep.done = true;
 
   setFan(true);   // clear the chamber for the next test
@@ -322,6 +402,7 @@ void runSample(Mode mode) {
   lcdLine(1, rep.verdict);
   snprintf(line, sizeof(line), "%s %.1f/10", rep.name[rep.n - 1], rep.score[rep.n - 1]);
   lcdLine(2, line);
+  lcdLine(3, rep.match >= 0 ? known[rep.match].name : "");
 }
 
 // ---------------- Web server ----------------
@@ -348,11 +429,17 @@ void buildData() {
     isnan(airTemp) ? -99.0f : airTemp, isnan(humidity) ? -1.0f : humidity,
     colR, colG, colB, colC);
   if (rep.done) {
+    // matched sample: report shows the values you taught, raw readings stay in "f"
+    float d[5] = {rep.ph, rep.tds, rep.g4, rep.g135, rep.dark};
+    if (rep.match >= 0) memcpy(d, known[rep.match].show, sizeof(d));
     n += snprintf(buf + n, sizeof(buf) - n,
       "{\"type\":\"%s\",\"verdict\":\"%s\",\"oil\":%s,\"ph\":%.2f,\"tds\":%.1f,\"g4\":%.2f,\"g135\":%.2f,"
-      "\"dark\":%.3f,\"t\":%.1f,\"at\":%.1f,\"hum\":%.0f,\"s\":[",
-      rep.type, rep.verdict, rep.mode == OIL ? "true" : "false", rep.ph, rep.tds, rep.g4, rep.g135,
-      rep.dark, rep.temp, isnan(rep.air) ? -99.0f : rep.air, isnan(rep.hum) ? -1.0f : rep.hum);
+      "\"dark\":%.3f,\"t\":%.1f,\"at\":%.1f,\"hum\":%.0f,\"rs\":%.3f,\"gs\":%.3f,"
+      "\"mode\":%d,\"match\":\"%s\",\"dist\":%.2f,\"f\":[%.2f,%.1f,%.2f,%.2f,%.3f],\"s\":[",
+      rep.type, rep.verdict, rep.mode == OIL ? "true" : "false", d[0], d[1], d[2], d[3],
+      d[4], rep.temp, isnan(rep.air) ? -99.0f : rep.air, isnan(rep.hum) ? -1.0f : rep.hum,
+      rep.rs, rep.gs, rep.mode, rep.match >= 0 ? known[rep.match].name : "", rep.dist,
+      rep.ph, rep.tds, rep.g4, rep.g135, rep.dark);
     for (int i = 0; i < rep.n; i++)
       n += snprintf(buf + n, sizeof(buf) - n, "%s[\"%s\",%.1f]", i ? "," : "", rep.name[i], rep.score[i]);
     snprintf(buf + n, sizeof(buf) - n, "]}}");
@@ -397,6 +484,7 @@ void setupWeb() {
   });
   server.on("/reset", [] {
     prefs.clear();
+    saveKnown();   // keep taught samples, only calibration resets
     phVolt7 = 2.50f; phVolt4 = 3.05f; tdsK = 1.0f;
     mq4Base = DEF_MQ4; mq135Base = DEF_MQ135; colBase = DEF_COL;
     sendText("Calibration reset to defaults");
@@ -413,7 +501,54 @@ void setupWeb() {
     lcdLine(3, t.length() ? t.c_str() : "Hello from web");
     sendText(lcdOk ? "Sent to LCD row 4" : "LCD not detected");
   });
+  server.on("/known", [] {
+    String s = "[";
+    for (int i = 0; i < nKnown; i++) {
+      Known &k = known[i];
+      char e[320];
+      int n = snprintf(e, sizeof(e), "%s{\"name\":\"%s\",\"verdict\":\"%s\",\"mode\":%d,"
+        "\"show\":[%.2f,%.1f,%.2f,%.2f,%.3f],\"s\":[",
+        i ? "," : "", k.name, k.verdict, k.mode, k.show[0], k.show[1], k.show[2], k.show[3], k.show[4]);
+      for (int j = 0; j < k.n; j++) n += snprintf(e + n, sizeof(e) - n, "%s%.1f", j ? "," : "", k.score[j]);
+      snprintf(e + n, sizeof(e) - n, "]}");
+      s += e;
+    }
+    server.send(200, "application/json", s + "]");
+  });
+  server.on("/teach", [] {
+    if (!rep.done) { sendText("Run a test on the sample first"); return; }
+    if (nKnown >= MAX_KNOWN) { sendText("Memory full, delete a sample first"); return; }
+    String name = server.arg("name"), v = server.arg("v");
+    // keep /data JSON and the pages valid
+    for (String *t : {&name, &v}) { t->replace("\"", "`"); t->replace("'", "`"); t->replace("\\", "/"); t->replace("<", "("); }
+    if (!name.length()) { sendText("Give it a name"); return; }
+    Known &k = known[nKnown++];
+    strlcpy(k.name, name.c_str(), sizeof(k.name));
+    strlcpy(k.verdict, v.c_str(), sizeof(k.verdict));
+    k.mode = rep.mode;
+    k.n = rep.n;
+    fingerprint(k.f);
+    for (int i = 0; i < 5; i++)
+      k.show[i] = server.hasArg("p" + String(i)) ? server.arg("p" + String(i)).toFloat() : k.f[i];
+    for (int i = 0; i < rep.n; i++)
+      k.score[i] = server.hasArg("s" + String(i)) ? clamp10(server.arg("s" + String(i)).toFloat()) : rep.score[i];
+    saveKnown();
+    scoreReport();   // current report shows it right away
+    lcdLine(1, rep.verdict);
+    lcdLine(3, rep.match >= 0 ? known[rep.match].name : "");
+    sendText(String("Saved \"") + k.name + "\" (" + nKnown + "/" + MAX_KNOWN + ")");
+  });
+  server.on("/forget", [] {
+    int i = server.arg("i").toInt();
+    if (i < 0 || i >= nKnown) { sendText("No such sample"); return; }
+    memmove(&known[i], &known[i + 1], (nKnown - i - 1) * sizeof(Known));
+    nKnown--;
+    saveKnown();
+    if (rep.done) scoreReport();   // report may have pointed at the deleted one
+    sendText("Deleted");
+  });
   server.on("/i2c", [] { scanI2C(); sendText("I2C devices: " + i2cList); });
+  server.serveStatic("/secret", LittleFS, "/secret.html");
   server.serveStatic("/", LittleFS, "/index.html");
   server.onNotFound([] {
     server.send(404, "text/plain", fsOk ? "Not found" : "Web files missing: run  pio run -t uploadfs");
@@ -443,6 +578,7 @@ void setup() {
   if (prefs.isKey("mq4Base"))   mq4Base   = prefs.getFloat("mq4Base");
   if (prefs.isKey("mq135Base")) mq135Base = prefs.getFloat("mq135Base");
   if (prefs.isKey("colBase"))   colBase   = prefs.getFloat("colBase");
+  loadKnown();
 
   fsOk = LittleFS.begin();
 

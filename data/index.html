@@ -237,7 +237,8 @@ function colourCss(l) {
 }
 
 function reportHtml(r, full) {
-  let h = `<div class="verdict ${vClass(r.verdict)}">${r.verdict}</div><div style="margin-top:10px">`;
+  let h = (r.match ? `<div class="sub" style="margin:0 0 6px">Identified: <b>${r.match}</b></div>` : '') +
+    `<div class="verdict ${vClass(r.verdict)}">${r.verdict}</div><div style="margin-top:10px">`;
   h += r.s.map(([n, x], i) => `<div class="score ${i == r.s.length - 1 ? 'main' : ''}"><span>${n}</span>
     <div class="bar"><i style="width:${x * 10}%"></i></div><b>${f(x, 1)}</b></div>`).join('');
   h += '</div>';
